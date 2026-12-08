@@ -10,10 +10,46 @@ from threading import Lock
 
 import time
 
+from prometheus_client import Gauge, Counter, generate_latest, CONTENT_TYPE_LATEST
+
 import math
 
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+REDIS_UP = Gauge(
+    "redis_monitor_redis_up",
+    "whether the latest Redis check succeeded: 1=yes, 0=no",
+        )
+REDIS_UP.set(float("nan"))
+
+REDIS_CHECKS = Counter(
+    "redis_monitor_checks_total",
+    "Total compeleted Redis checked by result",
+    ["result"],
+)
+
+REDIS_CHECKS.labels(result="success")
+REDIS_CHECKS.labels(result="failure")
+
+
+REDIS_ALERT_ACTIVE = Gauge(
+    "redis_monitor_alert_active",
+    "whether the redis failure threshold has been reached",
+        )
+REDIS_CONSECUTIVE_FAILURES = Gauge(
+        "redis_monitor_consecutive_failures",
+        "Number of consecutive failed Redis checks",
+        )
+
+REDIS_OUTAGE_SECONDS = Gauge(
+    "redis_monitor_current_outage_seconds",
+    "Seconds since the first failed check in the current outage",
+)
+
+
+
+
 
 # Creating an instance of the MonitoringState class to manage the monitoring state of the Redis service.
 class MonitoringState:
@@ -64,6 +100,12 @@ class MonitoringState:
         # outage_started_at: the monotonic time of the first failed check,
         # or None when no outage is active.
         with self._lock:
+            REDIS_UP.set(1 if success else 0)
+            REDIS_CONSECUTIVE_FAILURES.set(
+                0 if success else failures
+            )
+            result = "success" if success else "failure"
+            REDIS_CHECKS.labels(result=result).inc()
             self._last_checked_monotonic = time.monotonic()
             # Why the underscore when accessing self._data?
             # The underscore prefix indicates that it is intended for
@@ -87,7 +129,9 @@ class MonitoringState:
                 self._outage_started_at = outage_started_at
 
             self._data["alert_active"] = alert_active
+            REDIS_ALERT_ACTIVE.set(1 if alert_active else 0)
 
+    
     def snapshot(self) -> dict:
         """Return an independent, consistent copy of the current state."""
         with self._lock:
@@ -106,17 +150,35 @@ class MonitoringState:
                 ):
                     result["status"] = "stale"
             return result
+    def current_outage_seconds(self) -> float:
+        with self._lock:
+            if self._outage_started_at is None:
+                return 0.0
+            return time.monotonic() - self._outage_started_at
 
-        
+
+
+
 def create_status_server(
     state: MonitoringState,
     host: str = "0.0.0.0",
     port: int = 8081,
 ) -> ThreadingHTTPServer:
     """Create the HTTP server using the monitor's shared state."""
-
+    REDIS_OUTAGE_SECONDS.set_function(state.current_outage_seconds)
+    
     class StatusHandler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
+            if self.path == "/metrics":
+                # produces the registered metrics as bytes
+                # Content_type identifies what format suits us
+                body = generate_latest()
+                self.send_response(200)
+                self.send_header("CONTENT-TYPE", CONTENT_TYPE_LATEST)
+                self.send_header("CONTENT-LENGTH", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if self.path == "/status":
                 payload = state.snapshot()
             elif self.path == "/healthz":

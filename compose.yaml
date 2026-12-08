@@ -13,6 +13,7 @@ services:
     volumes:
       - ./app.py:/app/app.py:ro
       - ./status_api.py:/app/status_api.py:ro
+      - ./requirements.txt:/app/requirements.txt:ro
     environment:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
@@ -22,7 +23,11 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-    command: ["python", "-u", "app.py"]
+    command:
+      - sh
+      - -c
+      - |
+        python -m pip install --no-cache-dir -r requirements.txt && exec python -u app.py
   receiver:
     image: python:3.12-alpine
     profiles: ["notifications"]
