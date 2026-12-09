@@ -47,6 +47,13 @@ REDIS_OUTAGE_SECONDS = Gauge(
     "Seconds since the first failed check in the current outage",
 )
 
+REDIS_CHECK_FRESH = Gauge(
+    "redis_monitor_check_fresh",
+    "Whether a completed Redis check exists within the freshness limit",
+)
+
+
+
 
 
 
@@ -132,6 +139,12 @@ class MonitoringState:
             REDIS_ALERT_ACTIVE.set(1 if alert_active else 0)
 
     
+    def check_is_fresh(self) -> float:
+        with self._lock:
+            if self._last_checked_monotonic is None:
+                return 0.0
+            age = time.monotonic() - self._last_checked_monotonic
+            return float(age <= self._stale_after)
     def snapshot(self) -> dict:
         """Return an independent, consistent copy of the current state."""
         with self._lock:
@@ -166,6 +179,8 @@ def create_status_server(
 ) -> ThreadingHTTPServer:
     """Create the HTTP server using the monitor's shared state."""
     REDIS_OUTAGE_SECONDS.set_function(state.current_outage_seconds)
+    REDIS_CHECK_FRESH.set_function(state.check_is_fresh)
+    #freshly you can compute the deterministic metrics (in momentan)
     
     class StatusHandler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
