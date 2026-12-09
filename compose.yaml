@@ -28,6 +28,21 @@ services:
       - -c
       - |
         python -m pip install --no-cache-dir -r requirements.txt && exec python -u app.py
+  
+  
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yaml
+        # time series data base : it consists of your path / retention time : how many days you wanna preserve data / size 
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=512MB
+    volumes:
+      - ./monitoring/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9091:9090"
   receiver:
     image: python:3.12-alpine
     profiles: ["notifications"]
@@ -45,6 +60,7 @@ services:
       timeout: 2s
       retries: 15
 
+<<<<<<< HEAD
   prometheus:
     image: prom/prometheus:v3.5.0
     command:
@@ -58,5 +74,7 @@ services:
     ports:
       - "9091:9090"
 
+=======
+>>>>>>> fd563da (Configure Prometheus on port 9091 with persistent storage)
 volumes:
   prometheus_data:
