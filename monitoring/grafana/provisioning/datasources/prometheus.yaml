@@ -1,0 +1,14 @@
+apiVersion: 1
+
+#whithout need to store the data itself it acts like the visualization, querying, and alerting layer
+datasources:
+  - name: Prometheus
+    #the unique ID and constant for dashboard usage
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 5s

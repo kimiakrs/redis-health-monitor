@@ -43,6 +43,15 @@ services:
       - prometheus_data:/prometheus
     ports:
       - "9091:9090"
+  
+  grafana:
+    image: grafana/grafana:12.3.0
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+
   receiver:
     image: python:3.12-alpine
     profiles: ["notifications"]
@@ -60,21 +69,8 @@ services:
       timeout: 2s
       retries: 15
 
-<<<<<<< HEAD
-  prometheus:
-    image: prom/prometheus:v3.5.0
-    command:
-      - --config.file=/etc/prometheus/prometheus.yaml
-      - --storage.tsdb.path=/prometheus
-      - --storage.tsdb.retention.time=7d
-      - --storage.tsdb.retention.size=512MB
-    volumes:
-      - ./monitoring/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
-      - prometheus_data:/prometheus
-    ports:
-      - "9091:9090"
 
-=======
->>>>>>> fd563da (Configure Prometheus on port 9091 with persistent storage)
+
 volumes:
   prometheus_data:
+  grafana_data:
